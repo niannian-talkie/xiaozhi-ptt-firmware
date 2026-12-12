@@ -118,6 +118,9 @@ public:
     void RegisterMcpBroadcastCallback(std::function<void(const std::string&)> callback);
     void SetAecMode(AecMode mode);
     AecMode GetAecMode() const { return aec_mode_; }
+    // REC 录音模式：播报提示音后保持拾音（tts.stop 不回 Idle），录音期间忽略 VAD 判停
+    void SetRecordMode(bool enabled) { record_mode_ = enabled; }
+    bool IsRecordMode() const { return record_mode_; }
     void PlaySound(const std::string_view& sound);
     AudioService& GetAudioService() { return audio_service_; }
     
@@ -140,6 +143,7 @@ private:
     esp_timer_handle_t startup_wake_word_hint_timer_ = nullptr;
     DeviceStateMachine state_machine_;
     ListeningMode listening_mode_ = kListeningModeAutoStop;
+    bool record_mode_ = false;              // REC 录音中：播报后保持拾音
     AecMode aec_mode_ = kAecOff;
     std::string last_error_message_;
     std::string startup_wake_word_hint_message_;

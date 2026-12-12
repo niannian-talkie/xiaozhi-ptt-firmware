@@ -264,7 +264,8 @@ private:
         rec_button->OnClick([this]() {
             auto& app = Application::GetInstance();
             if (!recording_) {
-                // 开始录音：通知服务端 + 屏幕提示 + 进入推流
+                // 开始录音：标记录音模式（提示音播完后保持拾音）+ 通知服务端 + 屏幕提示 + 进入推流
+                app.SetRecordMode(true);
                 app.SendMcpMessage("{\"name\":\"record\",\"state\":\"start\"}");
                 app.Alert("录音中", "开始录音");
                 app.StartListening();
@@ -272,6 +273,7 @@ private:
                 ESP_LOGI(TAG, "REC start recording");
             } else {
                 // 停止录音：通知服务端 + 退出推流
+                app.SetRecordMode(false);
                 recording_ = false;
                 app.SendMcpMessage("{\"name\":\"record\",\"state\":\"stop\"}");
                 app.StopListening();
