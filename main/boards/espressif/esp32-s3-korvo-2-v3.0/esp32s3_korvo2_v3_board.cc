@@ -63,6 +63,7 @@ private:
     Esp32Camera* camera_;
     PowerSaveTimer* power_save_timer_;
     PowerManager* power_manager_;
+    bool recording_ = false;   // REC 点按录音开关
     void InitializePowerManager() {
         // PowerManager需要复用按钮的ADC句柄，所以在InitializeButtons之后调用
         // 传入按钮的ADC句柄指针，让PowerManager复用
@@ -261,7 +262,22 @@ private:
 
         auto rec_button = adc_button_[BSP_ADC_BUTTON_REC];
         rec_button->OnClick([this]() {
-             Application::GetInstance().ToggleChatState();
+            auto& app = Application::GetInstance();
+            if (!recording_) {
+                // 开始录音：通知服务端 + 屏幕提示 + 进入推流
+                app.SendMcpMessage("{\"name\":\"record\",\"state\":\"start\"}");
+                app.Alert("录音中", "开始录音");
+                app.StartListening();
+                recording_ = true;
+                ESP_LOGI(TAG, "REC start recording");
+            } else {
+                // 停止录音：通知服务端 + 退出推流
+                recording_ = false;
+                app.SendMcpMessage("{\"name\":\"record\",\"state\":\"stop\"}");
+                app.StopListening();
+                app.DismissAlert();
+                ESP_LOGI(TAG, "REC stop recording");
+            }
         });
         boot_button_.OnClick([this]() {});
         boot_button_.OnClick([this]() {
