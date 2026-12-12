@@ -243,9 +243,15 @@ private:
         auto volume_mute_button = adc_button_[BSP_ADC_BUTTON_VOL_MUTE];
         volume_mute_button->OnClick([this]() {MuteVol();});
 
+        // PTT 对讲键：按住 PLAY 说话，松开即让服务端回复（manual 模式）
         auto play_button = adc_button_[BSP_ADC_BUTTON_PLAY];
-        play_button->OnClick([this]() {
-             ESP_LOGI(TAG, " TODO %s:%d\n", __func__, __LINE__);
+        play_button->OnPressDown([this]() {
+             ESP_LOGI(TAG, "PTT press down -> StartListening");
+             Application::GetInstance().StartListening();
+        });
+        play_button->OnPressUp([this]() {
+             ESP_LOGI(TAG, "PTT press up -> StopListening");
+             Application::GetInstance().StopListening();
         });
 
         auto set_button = adc_button_[BSP_ADC_BUTTON_SET];
