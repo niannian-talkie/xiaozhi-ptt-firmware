@@ -156,7 +156,6 @@ private:
     std::function<void(const std::string&)> mcp_broadcast_callback_;
     // 重连瞬间协议未就绪时暂存的 mcp 消息（如 REC start），连上后补发，防首按变对话
     std::vector<std::string> pending_mcp_messages_;
-    bool mcp_transport_ready_ = false;
 
     bool has_server_time_ = false;
     bool startup_completed_ = false;

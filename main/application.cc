@@ -585,12 +585,6 @@ void Application::InitializeProtocol() {
 
     protocol_->OnConnected([this]() {
         DismissAlert();
-        FlushPendingMcpMessages();  // 连上后补发暂存消息（防重连首按 REC 变对话）
-    });
-
-    protocol_->OnDisconnected([this]() {
-        // 断开后消息通道不可用，后续 mcp 消息暂存，等重连补发
-        Schedule([this]() { mcp_transport_ready_ = false; });
     });
 
     protocol_->OnNetworkError([this](const std::string& message) {
@@ -606,6 +600,7 @@ void Application::InitializeProtocol() {
 
     protocol_->OnAudioChannelOpened([this, codec, &board]() {
         board.SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
+        FlushPendingMcpMessages();  // 通道就绪后补发暂存的 mcp（防重连首按 REC 变对话）
         if (protocol_->server_sample_rate() != codec->output_sample_rate()) {
             ESP_LOGW(TAG,
                      "Server sample rate %d does not match device output sample rate %d, "
@@ -1450,10 +1445,11 @@ void Application::RegisterMcpBroadcastCallback(std::function<void(const std::str
 void Application::SendMcpMessage(const std::string& payload) {
     // Always schedule to run in main task for thread safety
     Schedule([this, payload]() {
-        if (protocol_ && mcp_transport_ready_) {
+        // IsAudioChannelOpened() 是 WebSocket/MQTT 通用的真实就绪信号（hello 握手成功后为 true）
+        if (protocol_ && protocol_->IsAudioChannelOpened()) {
             protocol_->SendMcpMessage(payload);
         } else {
-            // 连接尚未就绪（重连瞬间）：暂存，等 OnConnected 后补发，避免 REC 首按变对话
+            // 连接尚未就绪（重连瞬间）：暂存，等音频通道打开后补发，避免 REC 首按变对话
             ESP_LOGW(TAG, "McpMessage 未就绪，暂存待补发: %s", payload.c_str());
             pending_mcp_messages_.push_back(payload);
         }
@@ -1465,13 +1461,12 @@ void Application::SendMcpMessage(const std::string& payload) {
 
 void Application::FlushPendingMcpMessages() {
     Schedule([this]() {
-        mcp_transport_ready_ = true;
         if (pending_mcp_messages_.empty()) {
             return;
         }
         ESP_LOGI(TAG, "补发暂存的 mcp 消息 %d 条", (int)pending_mcp_messages_.size());
         for (const auto& payload : pending_mcp_messages_) {
-            if (protocol_) {
+            if (protocol_ && protocol_->IsAudioChannelOpened()) {
                 protocol_->SendMcpMessage(payload);
             }
         }
