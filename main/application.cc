@@ -583,7 +583,15 @@ void Application::InitializeProtocol() {
         protocol_ = std::make_unique<MqttProtocol>();
     }
 
-    protocol_->OnConnected([this]() { DismissAlert(); });
+    protocol_->OnConnected([this]() {
+        DismissAlert();
+        FlushPendingMcpMessages();  // 连上后补发暂存消息（防重连首按 REC 变对话）
+    });
+
+    protocol_->OnDisconnected([this]() {
+        // 断开后消息通道不可用，后续 mcp 消息暂存，等重连补发
+        Schedule([this]() { mcp_transport_ready_ = false; });
+    });
 
     protocol_->OnNetworkError([this](const std::string& message) {
         last_error_message_ = message;
@@ -1442,12 +1450,32 @@ void Application::RegisterMcpBroadcastCallback(std::function<void(const std::str
 void Application::SendMcpMessage(const std::string& payload) {
     // Always schedule to run in main task for thread safety
     Schedule([this, payload]() {
-        if (protocol_) {
+        if (protocol_ && mcp_transport_ready_) {
             protocol_->SendMcpMessage(payload);
+        } else {
+            // 连接尚未就绪（重连瞬间）：暂存，等 OnConnected 后补发，避免 REC 首按变对话
+            ESP_LOGW(TAG, "McpMessage 未就绪，暂存待补发: %s", payload.c_str());
+            pending_mcp_messages_.push_back(payload);
         }
         if (mcp_broadcast_callback_) {
             mcp_broadcast_callback_(payload);
         }
+    });
+}
+
+void Application::FlushPendingMcpMessages() {
+    Schedule([this]() {
+        mcp_transport_ready_ = true;
+        if (pending_mcp_messages_.empty()) {
+            return;
+        }
+        ESP_LOGI(TAG, "补发暂存的 mcp 消息 %d 条", (int)pending_mcp_messages_.size());
+        for (const auto& payload : pending_mcp_messages_) {
+            if (protocol_) {
+                protocol_->SendMcpMessage(payload);
+            }
+        }
+        pending_mcp_messages_.clear();
     });
 }
 

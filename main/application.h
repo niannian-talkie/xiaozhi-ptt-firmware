@@ -115,6 +115,7 @@ public:
     bool UpgradeFirmware(const std::string& url, const std::string& version = "");
     bool CanEnterSleepMode();
     void SendMcpMessage(const std::string& payload);
+    void FlushPendingMcpMessages();
     void RegisterMcpBroadcastCallback(std::function<void(const std::string&)> callback);
     void SetAecMode(AecMode mode);
     AecMode GetAecMode() const { return aec_mode_; }
@@ -153,6 +154,9 @@ private:
     std::unique_ptr<Ota> ota_;
 
     std::function<void(const std::string&)> mcp_broadcast_callback_;
+    // 重连瞬间协议未就绪时暂存的 mcp 消息（如 REC start），连上后补发，防首按变对话
+    std::vector<std::string> pending_mcp_messages_;
+    bool mcp_transport_ready_ = false;
 
     bool has_server_time_ = false;
     bool startup_completed_ = false;
